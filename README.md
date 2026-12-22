@@ -12,7 +12,7 @@ CloneLive 是一个本地运行的开源「克隆直播」工作台，基于 [Vi
 > 社区开源项目，与生数科技（Vidu）无隶属关系。API 调用费用由你自己的账号承担，CloneLive 不代充、不代收、不中转。
 > 直接使用 Vidu 官方开放 API，不模拟登录网页、不共享账号、不需要账号池。
 
-![CloneLive 克隆直播](docs/screenshot-live.png)
+![CloneLive 克隆直播](docs/screenshot-live-916.png)
 
 ## 功能
 

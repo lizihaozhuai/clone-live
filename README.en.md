@@ -11,7 +11,7 @@ CloneLive is a local, open-source "clone live" workbench built on [Vidu S3-Editi
 
 > Community project, not affiliated with Shengshu Technology (Vidu). API usage is billed to your own account. CloneLive never resells, proxies or pools accounts, and never drives the official website.
 
-![CloneLive clone studio](docs/screenshot-live.png)
+![CloneLive clone studio](docs/screenshot-live-916.png)
 
 ## Features
 
