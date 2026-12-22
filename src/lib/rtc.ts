@@ -63,6 +63,8 @@ export interface RtcCredentials {
 export interface RtcElements {
   localVideo: HTMLVideoElement;
   remoteVideo: HTMLVideoElement;
+  /** 克隆直播：把画布输出尺寸同步给 RTC SDK，避免 SDK 默认采集规格与画布比例不一致 */
+  captureConfig?: { width: number; height: number; frameRate?: number };
 }
 
 export interface RtcCallbacks {
@@ -144,6 +146,22 @@ export class RtcController {
     await engine.setDefaultSubscribeAllRemoteVideoStreams(true);
     await engine.joinChannel(this.rtc.token, this.rtc.user_id);
     if (this.disposed) return;
+
+    const captureConfig = this.els.captureConfig;
+    if (captureConfig && typeof engine.setCameraCapturerConfiguration === 'function') {
+      try {
+        const fps = captureConfig.frameRate ?? 25;
+        await engine.setCameraCapturerConfiguration({
+          width: captureConfig.width,
+          height: captureConfig.height,
+          frameRate: fps,
+          maxSendFrameRate: fps,
+        });
+        this.callbacks.onLog('info', `RTC 采集配置：${captureConfig.width}×${captureConfig.height} @${fps}fps`);
+      } catch (err) {
+        this.callbacks.onLog('warn', `设置 RTC 采集分辨率失败：${(err as Error).message}`);
+      }
+    }
 
     await engine.setLocalViewConfig(this.els.localVideo, 1);
     await engine.startPreview(1);

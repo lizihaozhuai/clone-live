@@ -155,7 +155,7 @@ export function Layout() {
         </header>
 
         <main className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-[1320px] px-4 py-5 md:px-7 md:py-6">
+          <div className="w-full px-4 py-5 md:px-6 md:py-5">
             <Outlet />
           </div>
         </main>

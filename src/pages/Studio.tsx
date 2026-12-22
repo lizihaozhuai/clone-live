@@ -651,7 +651,15 @@ export function StudioPage() {
     addLog('info', '已将画布流注入 RTC 摄像头采集（getUserMedia 钩子）');
 
     try {
-      const controller = new RtcController(rtcData.rtc, rtcData.renderUid, { localVideo, remoteVideo }, {
+      const controller = new RtcController(
+        rtcData.rtc,
+        rtcData.renderUid,
+        {
+          localVideo,
+          remoteVideo,
+          captureConfig: { width: pipeline.width, height: pipeline.height, frameRate: 25 },
+        },
+        {
         onLog: (level, message) => addLog(level, message),
         onRemoteReady: () => {
           if (finishedRef.current) return;
@@ -669,7 +677,8 @@ export function StudioPage() {
           addLog('error', 'RTC 凭证已过期，直播结束');
           finishReal('auth_expired');
         },
-      });
+        },
+      );
       rtcRef.current = controller;
       await controller.join();
       if (finishedRef.current) {
@@ -1177,340 +1186,9 @@ export function StudioPage() {
         </span>
       </div>
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_392px]">
-        {/* ==================== 左列：舞台 + 数据 + 日志 ==================== */}
-        <div className="min-w-0 space-y-4">
-          {/* 舞台 */}
-          <div
-            className={clsx('stage-frame', (isLive || isStarting) && 'is-live', cinema && 'is-cinema', cinema && !cinemaHint && 'cursor-none')}
-            onMouseMove={() => {
-              if (!cinema) return;
-              setCinemaHint(true);
-              if (cinemaTimerRef.current) window.clearTimeout(cinemaTimerRef.current);
-              cinemaTimerRef.current = window.setTimeout(() => setCinemaHint(false), 2600);
-            }}
-            onDoubleClick={() => {
-              if (cinema) setCinema(false);
-            }}
-          >
-            <div
-              className={clsx('relative overflow-hidden bg-black', cinema ? 'h-full w-full' : 'mx-auto')}
-              style={
-                cinema
-                  ? undefined
-                  : {
-                      width: `min(100%, calc(min(68vh, 620px) * ${stageAspectRatio}))`,
-                      aspectRatio: stageAspectCss,
-                    }
-              }
-            >
-              {/* 克隆结果视频（始终挂载，RTC SDK 绑定到它） */}
-              <video
-                ref={remoteVideoRef}
-                muted
-                playsInline
-                autoPlay
-                className={clsx(
-                  'absolute inset-0 h-full w-full bg-black transition-[filter] duration-700',
-                  'object-contain',
-                  !isLive && !isStarting && 'opacity-0',
-                )}
-                style={demoMode && applied ? { filter: filterFor(applied.scene) } : undefined}
-              />
-
-              {/* 待机占位 */}
-              {phase === 'idle' && (
-                <div className="stage-grid absolute inset-0 z-10 flex flex-col items-center justify-center px-6 text-center">
-                  <div
-                    className="relative mb-5 grid size-20 place-items-center rounded-3xl border border-white/10"
-                    style={{
-                      background: `radial-gradient(circle at 30% 20%, ${scene.accent}55, rgba(255,255,255,0.02))`,
-                      boxShadow: `0 24px 60px -24px ${scene.accent}88`,
-                    }}
-                  >
-                    <SceneIcon className="size-9 text-white/90" />
-                    <span className="absolute -right-1.5 -top-1.5 grid size-6 place-items-center rounded-full border border-white/15 bg-bg1">
-                      <Sparkles className="size-3 text-mint" />
-                    </span>
-                  </div>
-                  <p className="text-[18px] font-semibold tracking-tight text-t1">克隆画面将在这里出现</p>
-                  <p className="mt-1.5 max-w-md text-[12.5px] leading-relaxed text-t3">
-                    {demoMode
-                      ? '先在上方选择并采集窗口、在采集画面里框选区域，再点击右侧「开始演示直播」查看选区裁剪与滤镜效果。'
-                      : '先在上方选择要采集的窗口并框选区域，再在右侧选择场景与参考图，点击「开始克隆直播」。窗口里选中的区域会实时变成参考图里的角色、服装或场景。'}
-                  </p>
-                  <div className="mt-5 flex items-center gap-2 text-[11px] text-t3">
-                    {['采集窗口', '自由框选', 'Vidu 实时克隆'].map((t, i) => (
-                      <div key={t} className="flex items-center gap-2">
-                        {i > 0 && <span className="text-t3/50">→</span>}
-                        <span className="rounded-full border border-line bg-white/[0.03] px-2.5 py-1">{t}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* 启动中 / 等待克隆画面 */}
-              {(isStarting || (isLive && !remoteReady)) && !demoMode && (
-                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[rgba(5,6,10,0.86)] px-6 text-center backdrop-blur-sm">
-                  <div className="relative mb-5 grid size-14 place-items-center">
-                    <div className="absolute inset-0 rounded-full border-2 border-accent/25" />
-                    <div className="spin-slow absolute inset-0 rounded-full border-2 border-transparent border-t-accent" />
-                    <Radio className="size-5 text-accent" />
-                  </div>
-                  <p className="text-[15px] font-medium text-t1">
-                    {isLive ? '正在等待克隆画面…' : statusText || '正在准备直播…'}
-                  </p>
-                  <p className="mt-1 text-[12px] text-t3">
-                    {isLive
-                      ? '选区画面已推送，Vidu 生成后会自动显示在这里（通常需要几秒）'
-                      : phase === 'warming'
-                        ? INIT_ERROR_LABEL.NOT_READY
-                        : '创建会话 → 初始化控制通道 → 加入 RTC 房间'}
-                  </p>
-                  <Stepper phase={phase} remoteReady={remoteReady} />
-                </div>
-              )}
-
-              {/* 顶部叠加：场景 + ON AIR */}
-              {!cinema && (
-                <>
-                  <div className="pointer-events-none absolute left-3.5 top-3.5 z-20 flex items-center gap-2">
-                    <div className="flex items-center gap-2 rounded-full border border-white/12 bg-black/55 px-3 py-1.5 backdrop-blur-md">
-                      <AppliedIcon className="size-3.5" style={{ color: appliedScene.accent }} />
-                      <span className="text-[12px] font-medium text-white/95">
-                        {isLive ? appliedScene.name : scene.name}
-                      </span>
-                      <span className="text-[11px] text-white/45">·</span>
-                      <span className="text-[11px] text-white/65">{resolution}</span>
-                      {rtmpList.length > 0 && !demoMode && (
-                        <>
-                          <span className="text-[11px] text-white/45">·</span>
-                          <span className="text-[11px] text-mint">RTMP × {rtmpList.length}</span>
-                        </>
-                      )}
-                    </div>
-                    {demoMode && (
-                      <span className="rounded-full border border-[rgba(79,227,208,0.3)] bg-[rgba(6,16,16,0.65)] px-2.5 py-1.5 text-[11px] text-mint backdrop-blur-md">
-                        演示滤镜
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="absolute right-3.5 top-3.5 z-20">
-                    {isLive ? (
-                      <div className="flex items-center gap-2 rounded-full border border-[rgba(255,92,122,0.35)] bg-[rgba(24,7,12,0.72)] px-3 py-1.5 backdrop-blur-md">
-                        <span className="live-dot size-2 rounded-full bg-live" />
-                        <span className="text-[11.5px] font-semibold tracking-[0.12em] text-live">ON AIR</span>
-                        <span className="font-mono text-[12px] tabular text-white/90">{fmtDuration(elapsed)}</span>
-                      </div>
-                    ) : isStarting || isEnding ? (
-                      <div className="flex items-center gap-2 rounded-full border border-white/12 bg-black/55 px-3 py-1.5 text-[11.5px] text-white/80 backdrop-blur-md">
-                        <Loader2 className="size-3.5 animate-spin text-accent" />
-                        {PHASE_LABEL[phase]}
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2 rounded-full border border-white/10 bg-black/45 px-3 py-1.5 text-[11px] tracking-wider text-white/55 backdrop-blur-md">
-                        <span className="size-1.5 rounded-full bg-white/40" />
-                        STANDBY
-                      </div>
-                    )}
-                  </div>
-                </>
-              )}
-
-              {/* 克隆输入小窗（画布注入的选区画面） */}
-              {!cinema && (
-                <div className="absolute bottom-3.5 left-3.5 z-20 w-[156px] overflow-hidden rounded-xl border border-white/15 bg-black/80 shadow-2xl backdrop-blur-md">
-                  <div className="relative aspect-video bg-[#080a10]">
-                    <video
-                      ref={localVideoRef}
-                      muted
-                      playsInline
-                      autoPlay
-                      className={clsx('h-full w-full object-cover', !localReady && 'opacity-0')}
-                    />
-                    {!localReady && (
-                      <div className="absolute inset-0 grid place-items-center gap-1 text-center">
-                        <MonitorPlay className="mx-auto size-4 text-t3" />
-                        <span className="text-[10.5px] text-t3">克隆输入</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between px-2 py-1 text-[10.5px]">
-                    <span className="text-white/75">克隆输入</span>
-                    <span className="text-white/40">选区画面</span>
-                  </div>
-                </div>
-              )}
-
-              {/* 纯净画面按钮 */}
-              {!cinema && isLive && (
-                <button
-                  onClick={() => setCinema(true)}
-                  className="absolute bottom-3.5 right-3.5 z-20 inline-flex items-center gap-2 rounded-xl border border-white/15 bg-black/60 px-3 py-2 text-[12px] text-white/85 backdrop-blur-md transition-colors hover:border-white/30 hover:bg-black/80"
-                  title="隐藏所有界面，只保留克隆画面（供 OBS 窗口捕获）"
-                >
-                  <Maximize2 className="size-3.5" />
-                  纯净画面
-                </button>
-              )}
-
-              {/* 纯净画面提示 */}
-              {cinema && (
-                <div
-                  className={clsx(
-                    'absolute inset-x-0 top-0 z-30 flex justify-center pt-4 transition-opacity duration-300',
-                    cinemaHint ? 'opacity-100' : 'pointer-events-none opacity-0',
-                  )}
-                >
-                  <div className="flex items-center gap-3 rounded-full border border-white/15 bg-black/70 px-4 py-2 text-[12px] text-white/85 backdrop-blur-md">
-                    <span>纯净画面（OBS 窗口捕获用）</span>
-                    <span className="text-white/35">·</span>
-                    <button onClick={() => setCinema(false)} className="inline-flex items-center gap-1 text-white hover:text-mint">
-                      <Minimize2 className="size-3.5" />
-                      退出（Esc / 双击画面）
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* 采集画面与自由选区 */}
-          <CropCaptureCard
-            videoRef={captureVideoRef}
-            active={capturing}
-            rect={cropRect}
-            onRectChange={setCropRect}
-            onReset={() => {
-              setCropRect({ ...DEFAULT_CROP_RECT });
-              addLog('info', '已重置克隆选区为居中 50% 宽');
-            }}
-            meta={captureMeta}
-            onMeta={setCaptureMeta}
-            zoom={cropZoom}
-            onToggleZoom={() => setCropZoom((z) => !z)}
-            resolution={resolution}
-            aspect={aspectMode}
-          />
-
-          {/* 隐藏的克隆画布：按选区绘制窗口画面，并通过 captureStream 注入 RTC */}
-          <canvas
-            ref={cloneCanvasRef}
-            aria-hidden
-            className="pointer-events-none fixed -left-[9999px] top-0 h-px w-px opacity-0"
-          />
-
-          {/* 数据条 */}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <MiniStat
-              icon={<Film className="size-4" />}
-              label="本场时长"
-              value={fmtDuration(totalSecondsNow)}
-              sub={isLive ? '直播中，计时来自本机' : isStarting ? PHASE_LABEL[phase] : '未开播'}
-              tone={isLive ? 'live' : 'neutral'}
-            />
-            <MiniStat
-              icon={<Coins className="size-4" />}
-              label="本场预估消耗"
-              value={`${elapsedCost.credits} 积分`}
-              sub={isLive || isEnding ? `≈ ${creditsToCny(elapsedCost.credits)} · 以服务端账单为准` : '1 积分/秒'}
-              tone={isLive ? 'accent' : 'neutral'}
-            />
-            <MiniStat
-              icon={<Zap className="size-4" />}
-              label="当前余额"
-              value={demoMode ? '演示' : fmtCredits(currentBalance)}
-              sub={
-                demoMode
-                  ? '不消耗积分'
-                  : activeKey
-                    ? `${activeKey.label} · 并发上限 ${activeKey.account?.concurrencyLimit ?? '—'}`
-                    : '未连接账号'
-              }
-              tone={!demoMode && currentBalance !== null && currentBalance < LIMITS.minBalance ? 'warn' : 'neutral'}
-            />
-            <MiniStat
-              icon={<MonitorPlay className="size-4" />}
-              label="输出规格"
-              value={resolution === '1080p' ? '1080p' : '720p'}
-              sub={`${MODEL} · 实时编辑 1 积分/秒`}
-            />
-          </div>
-
-          {/* 上一场结算 */}
-          {lastSummary && (
-            <div className="animate-in flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-2xl border border-line bg-bg1/70 px-4 py-3 text-[12.5px] text-t2">
-              <span className="inline-flex items-center gap-1.5 font-medium text-t1">
-                <CheckCircle2 className="size-4 text-ok" />
-                上一场已结束
-                {lastSummary.demo && <Badge tone="mint">演示</Badge>}
-              </span>
-              <span>
-                时长 <b className="font-medium tabular text-t1">{fmtDuration(lastSummary.durationSec ?? lastSummary.billedSeconds ?? 0)}</b>
-              </span>
-              <span>
-                计费 <b className="font-medium tabular text-t1">{lastSummary.billedSeconds ?? lastSummary.durationSec ?? 0} 秒</b>
-              </span>
-              <span>
-                消耗 <b className="font-medium tabular text-t1">{lastSummary.creditsCost ?? 0} 积分</b>
-                <span className="ml-1 text-t3">≈ {creditsToCny(lastSummary.creditsCost ?? 0)}</span>
-              </span>
-              {lastSummary.closeReason && (
-                <span className="text-t3">{HANGUP_REASON_LABEL[lastSummary.closeReason] ?? lastSummary.closeReason}</span>
-              )}
-              <button onClick={() => setLastSummary(null)} className="ml-auto text-t3 hover:text-t2" title="关闭">
-                <X className="size-3.5" />
-              </button>
-            </div>
-          )}
-
-          {/* 运行日志 */}
-          <div className="panel overflow-hidden">
-            <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-              <div className="flex items-center gap-2 text-[12.5px] font-medium text-t2">
-                <span className="size-1.5 rounded-full bg-mint" />
-                运行日志
-                <span className="text-[11px] font-normal text-t3">仅本地显示，不包含 API Key</span>
-              </div>
-              <button
-                onClick={() => setLogs([])}
-                className="text-[11.5px] text-t3 transition-colors hover:text-t2"
-              >
-                清空
-              </button>
-            </div>
-            <div
-              ref={logBoxRef}
-              className="log-scroll max-h-[150px] min-h-[96px] overflow-y-auto px-4 py-2.5 font-mono text-[11.5px] leading-[1.75]"
-            >
-              {logs.length === 0 ? (
-                <p className="text-t3">暂无日志</p>
-              ) : (
-                logs.map((l, i) => (
-                  <div key={i} className="flex gap-2.5">
-                    <span className="shrink-0 text-t3/80">{fmtClock(l.t)}</span>
-                    <span
-                      className={clsx(
-                        'shrink-0 uppercase',
-                        l.level === 'info' && 'text-accent/90',
-                        l.level === 'warn' && 'text-warn',
-                        l.level === 'error' && 'text-danger',
-                      )}
-                    >
-                      {l.level === 'info' ? 'INFO' : l.level === 'warn' ? 'WARN' : 'ERR '}
-                    </span>
-                    <span className="min-w-0 break-words text-t2">{l.message}</span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* ==================== 右列：配置面板 ==================== */}
-        <aside className="space-y-4">
+      <div className="grid items-start gap-5 xl:grid-cols-[392px_minmax(0,1fr)]">
+        {/* ==================== 左列：直播配置 + 小贴士 ==================== */}
+        <aside className="min-w-0 space-y-4">
           <div className="panel p-4.5 md:p-5">
             {/* 标题 */}
             <div className="mb-4 flex items-center justify-between">
@@ -1891,7 +1569,7 @@ export function StudioPage() {
                       ? '平台处理中，通常几秒内生效'
                       : dirty
                         ? '直播中修改场景 / 参考图 / 提示词后，点击「应用切换」生效，不会中断直播'
-                        : '修改右侧配置后会出现「应用切换」按钮'}
+                       : '修改左侧「直播配置」后会出现「应用切换」按钮'}
                   </p>
                 </>
               )}
@@ -1915,8 +1593,346 @@ export function StudioPage() {
             </ul>
           </div>
         </aside>
+
+        {/* ==================== 右列：采集画面 + 角色替换 + 数据 + 日志 ==================== */}
+        <div className="min-w-0 space-y-4">
+          <div className="grid gap-4 2xl:grid-cols-2">
+          {/* 采集画面与自由选区 */}
+          <CropCaptureCard
+            videoRef={captureVideoRef}
+            active={capturing}
+            rect={cropRect}
+            onRectChange={setCropRect}
+            onReset={() => {
+              setCropRect({ ...DEFAULT_CROP_RECT });
+              addLog('info', '已重置克隆选区为居中 50% 宽');
+            }}
+            meta={captureMeta}
+            onMeta={setCaptureMeta}
+            zoom={cropZoom}
+            onToggleZoom={() => setCropZoom((z) => !z)}
+            resolution={resolution}
+            aspect={aspectMode}
+          />
+
+          {/* 舞台 */}
+          <div
+            className={clsx('stage-frame', (isLive || isStarting) && 'is-live', cinema && 'is-cinema', cinema && !cinemaHint && 'cursor-none')}
+            onMouseMove={() => {
+              if (!cinema) return;
+              setCinemaHint(true);
+              if (cinemaTimerRef.current) window.clearTimeout(cinemaTimerRef.current);
+              cinemaTimerRef.current = window.setTimeout(() => setCinemaHint(false), 2600);
+            }}
+            onDoubleClick={() => {
+              if (cinema) setCinema(false);
+            }}
+          >
+            <div
+              className={clsx('relative overflow-hidden bg-black', cinema ? 'h-full w-full' : 'mx-auto')}
+              style={
+                cinema
+                  ? undefined
+                  : {
+                      width: `min(100%, calc(min(68vh, 620px) * ${stageAspectRatio}))`,
+                      aspectRatio: stageAspectCss,
+                    }
+              }
+            >
+              {/* 克隆结果视频（始终挂载，RTC SDK 绑定到它） */}
+              <video
+                ref={remoteVideoRef}
+                muted
+                playsInline
+                autoPlay
+                className={clsx(
+                  'absolute inset-0 h-full w-full bg-black transition-[filter] duration-700',
+                  'object-contain',
+                  !isLive && !isStarting && 'opacity-0',
+                )}
+                style={demoMode && applied ? { filter: filterFor(applied.scene) } : undefined}
+              />
+
+              {/* 待机占位 */}
+              {phase === 'idle' && (
+                <div className="stage-grid absolute inset-0 z-10 flex flex-col items-center justify-center px-6 text-center">
+                  <div
+                    className="relative mb-4 grid size-16 place-items-center rounded-2xl border border-white/10"
+                    style={{
+                      background: `radial-gradient(circle at 30% 20%, ${scene.accent}55, rgba(255,255,255,0.02))`,
+                      boxShadow: `0 24px 60px -24px ${scene.accent}88`,
+                    }}
+                  >
+                    <SceneIcon className="size-7 text-white/90" />
+                    <span className="absolute -right-1.5 -top-1.5 grid size-6 place-items-center rounded-full border border-white/15 bg-bg1">
+                      <Sparkles className="size-3 text-mint" />
+                    </span>
+                  </div>
+                  <p className="text-[17px] font-semibold tracking-tight text-t1">克隆画面将在这里出现</p>
+                  <p className="mt-1.5 max-w-sm text-[12px] leading-relaxed text-t3">
+                    {demoMode
+                      ? '先在上方选择并采集窗口、在采集画面里框选区域，再在左侧「直播配置」里点击「开始演示直播」查看选区裁剪与滤镜效果。'
+                      : '先在上方选择要采集的窗口并框选区域，再在左侧「直播配置」里选择场景与参考图，点击「开始克隆直播」。窗口里选中的区域会实时变成参考图里的角色、服装或场景。'}
+                  </p>
+                  <div className="mt-3.5 flex items-center gap-2 text-[11px] text-t3">
+                    {['采集窗口', '自由框选', 'Vidu 实时克隆'].map((t, i) => (
+                      <div key={t} className="flex items-center gap-2">
+                        {i > 0 && <span className="text-t3/50">→</span>}
+                        <span className="rounded-full border border-line bg-white/[0.03] px-2.5 py-1">{t}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 启动中 / 等待克隆画面 */}
+              {(isStarting || (isLive && !remoteReady)) && !demoMode && (
+                <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[rgba(5,6,10,0.86)] px-6 text-center backdrop-blur-sm">
+                  <div className="relative mb-5 grid size-14 place-items-center">
+                    <div className="absolute inset-0 rounded-full border-2 border-accent/25" />
+                    <div className="spin-slow absolute inset-0 rounded-full border-2 border-transparent border-t-accent" />
+                    <Radio className="size-5 text-accent" />
+                  </div>
+                  <p className="text-[15px] font-medium text-t1">
+                    {isLive ? '正在等待克隆画面…' : statusText || '正在准备直播…'}
+                  </p>
+                  <p className="mt-1 text-[12px] text-t3">
+                    {isLive
+                      ? '选区画面已推送，Vidu 生成后会自动显示在这里（通常需要几秒）'
+                      : phase === 'warming'
+                        ? INIT_ERROR_LABEL.NOT_READY
+                        : '创建会话 → 初始化控制通道 → 加入 RTC 房间'}
+                  </p>
+                  <Stepper phase={phase} remoteReady={remoteReady} />
+                </div>
+              )}
+
+              {/* 顶部叠加：场景 + ON AIR */}
+              {!cinema && (
+                <>
+                  <div className="pointer-events-none absolute left-3.5 top-3.5 z-20 flex items-center gap-2">
+                    <div className="flex items-center gap-2 rounded-full border border-white/12 bg-black/55 px-3 py-1.5 backdrop-blur-md">
+                      <AppliedIcon className="size-3.5" style={{ color: appliedScene.accent }} />
+                      <span className="text-[12px] font-medium text-white/95">
+                        {isLive ? appliedScene.name : scene.name}
+                      </span>
+                      <span className="text-[11px] text-white/45">·</span>
+                      <span className="text-[11px] text-white/65">{resolution}</span>
+                      {rtmpList.length > 0 && !demoMode && (
+                        <>
+                          <span className="text-[11px] text-white/45">·</span>
+                          <span className="text-[11px] text-mint">RTMP × {rtmpList.length}</span>
+                        </>
+                      )}
+                    </div>
+                    {demoMode && (
+                      <span className="rounded-full border border-[rgba(79,227,208,0.3)] bg-[rgba(6,16,16,0.65)] px-2.5 py-1.5 text-[11px] text-mint backdrop-blur-md">
+                        演示滤镜
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="absolute right-3.5 top-3.5 z-20">
+                    {isLive ? (
+                      <div className="flex items-center gap-2 rounded-full border border-[rgba(255,92,122,0.35)] bg-[rgba(24,7,12,0.72)] px-3 py-1.5 backdrop-blur-md">
+                        <span className="live-dot size-2 rounded-full bg-live" />
+                        <span className="text-[11.5px] font-semibold tracking-[0.12em] text-live">ON AIR</span>
+                        <span className="font-mono text-[12px] tabular text-white/90">{fmtDuration(elapsed)}</span>
+                      </div>
+                    ) : isStarting || isEnding ? (
+                      <div className="flex items-center gap-2 rounded-full border border-white/12 bg-black/55 px-3 py-1.5 text-[11.5px] text-white/80 backdrop-blur-md">
+                        <Loader2 className="size-3.5 animate-spin text-accent" />
+                        {PHASE_LABEL[phase]}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 rounded-full border border-white/10 bg-black/45 px-3 py-1.5 text-[11px] tracking-wider text-white/55 backdrop-blur-md">
+                        <span className="size-1.5 rounded-full bg-white/40" />
+                        STANDBY
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {/* 克隆输入小窗（画布注入的选区画面） */}
+              {!cinema && (
+                <div
+                  className={clsx(
+                    'absolute bottom-3.5 left-3.5 z-20 w-[156px] overflow-hidden rounded-xl border border-white/15 bg-black/80 shadow-2xl backdrop-blur-md',
+                    !(localReady || isLive || isStarting || isEnding) && 'hidden',
+                  )}
+                >
+                  <div className="relative aspect-video bg-[#080a10]">
+                    <video
+                      ref={localVideoRef}
+                      muted
+                      playsInline
+                      autoPlay
+                      className={clsx('h-full w-full object-cover', !localReady && 'opacity-0')}
+                    />
+                    {!localReady && (
+                      <div className="absolute inset-0 grid place-items-center gap-1 text-center">
+                        <MonitorPlay className="mx-auto size-4 text-t3" />
+                        <span className="text-[10.5px] text-t3">克隆输入</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between px-2 py-1 text-[10.5px]">
+                    <span className="text-white/75">克隆输入</span>
+                    <span className="text-white/40">选区画面</span>
+                  </div>
+                </div>
+              )}
+
+              {/* 纯净画面按钮 */}
+              {!cinema && isLive && (
+                <button
+                  onClick={() => setCinema(true)}
+                  className="absolute bottom-3.5 right-3.5 z-20 inline-flex items-center gap-2 rounded-xl border border-white/15 bg-black/60 px-3 py-2 text-[12px] text-white/85 backdrop-blur-md transition-colors hover:border-white/30 hover:bg-black/80"
+                  title="隐藏所有界面，只保留克隆画面（供 OBS 窗口捕获）"
+                >
+                  <Maximize2 className="size-3.5" />
+                  纯净画面
+                </button>
+              )}
+
+              {/* 纯净画面提示 */}
+              {cinema && (
+                <div
+                  className={clsx(
+                    'absolute inset-x-0 top-0 z-30 flex justify-center pt-4 transition-opacity duration-300',
+                    cinemaHint ? 'opacity-100' : 'pointer-events-none opacity-0',
+                  )}
+                >
+                  <div className="flex items-center gap-3 rounded-full border border-white/15 bg-black/70 px-4 py-2 text-[12px] text-white/85 backdrop-blur-md">
+                    <span>纯净画面（OBS 窗口捕获用）</span>
+                    <span className="text-white/35">·</span>
+                    <button onClick={() => setCinema(false)} className="inline-flex items-center gap-1 text-white hover:text-mint">
+                      <Minimize2 className="size-3.5" />
+                      退出（Esc / 双击画面）
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+          </div>
+
+          {/* 隐藏的克隆画布：按选区绘制窗口画面，并通过 captureStream 注入 RTC */}
+          <canvas
+            ref={cloneCanvasRef}
+            aria-hidden
+            className="pointer-events-none fixed -left-[9999px] top-0 h-px w-px opacity-0"
+          />
+
+          {/* 数据条 */}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <MiniStat
+              icon={<Film className="size-4" />}
+              label="本场时长"
+              value={fmtDuration(totalSecondsNow)}
+              sub={isLive ? '直播中，计时来自本机' : isStarting ? PHASE_LABEL[phase] : '未开播'}
+              tone={isLive ? 'live' : 'neutral'}
+            />
+            <MiniStat
+              icon={<Coins className="size-4" />}
+              label="本场预估消耗"
+              value={`${elapsedCost.credits} 积分`}
+              sub={isLive || isEnding ? `≈ ${creditsToCny(elapsedCost.credits)} · 以服务端账单为准` : '1 积分/秒'}
+              tone={isLive ? 'accent' : 'neutral'}
+            />
+            <MiniStat
+              icon={<Zap className="size-4" />}
+              label="当前余额"
+              value={demoMode ? '演示' : fmtCredits(currentBalance)}
+              sub={
+                demoMode
+                  ? '不消耗积分'
+                  : activeKey
+                    ? `${activeKey.label} · 并发上限 ${activeKey.account?.concurrencyLimit ?? '—'}`
+                    : '未连接账号'
+              }
+              tone={!demoMode && currentBalance !== null && currentBalance < LIMITS.minBalance ? 'warn' : 'neutral'}
+            />
+            <MiniStat
+              icon={<MonitorPlay className="size-4" />}
+              label="输出规格"
+              value={resolution === '1080p' ? '1080p' : '720p'}
+              sub={`${MODEL} · 实时编辑 1 积分/秒`}
+            />
+          </div>
+
+          {/* 上一场结算 */}
+          {lastSummary && (
+            <div className="animate-in flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-2xl border border-line bg-bg1/70 px-4 py-3 text-[12.5px] text-t2">
+              <span className="inline-flex items-center gap-1.5 font-medium text-t1">
+                <CheckCircle2 className="size-4 text-ok" />
+                上一场已结束
+                {lastSummary.demo && <Badge tone="mint">演示</Badge>}
+              </span>
+              <span>
+                时长 <b className="font-medium tabular text-t1">{fmtDuration(lastSummary.durationSec ?? lastSummary.billedSeconds ?? 0)}</b>
+              </span>
+              <span>
+                计费 <b className="font-medium tabular text-t1">{lastSummary.billedSeconds ?? lastSummary.durationSec ?? 0} 秒</b>
+              </span>
+              <span>
+                消耗 <b className="font-medium tabular text-t1">{lastSummary.creditsCost ?? 0} 积分</b>
+                <span className="ml-1 text-t3">≈ {creditsToCny(lastSummary.creditsCost ?? 0)}</span>
+              </span>
+              {lastSummary.closeReason && (
+                <span className="text-t3">{HANGUP_REASON_LABEL[lastSummary.closeReason] ?? lastSummary.closeReason}</span>
+              )}
+              <button onClick={() => setLastSummary(null)} className="ml-auto text-t3 hover:text-t2" title="关闭">
+                <X className="size-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* 运行日志 */}
+          <div className="panel overflow-hidden">
+            <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
+              <div className="flex items-center gap-2 text-[12.5px] font-medium text-t2">
+                <span className="size-1.5 rounded-full bg-mint" />
+                运行日志
+                <span className="text-[11px] font-normal text-t3">仅本地显示，不包含 API Key</span>
+              </div>
+              <button
+                onClick={() => setLogs([])}
+                className="text-[11.5px] text-t3 transition-colors hover:text-t2"
+              >
+                清空
+              </button>
+            </div>
+            <div
+              ref={logBoxRef}
+              className="log-scroll max-h-[150px] min-h-[96px] overflow-y-auto px-4 py-2.5 font-mono text-[11.5px] leading-[1.75]"
+            >
+              {logs.length === 0 ? (
+                <p className="text-t3">暂无日志</p>
+              ) : (
+                logs.map((l, i) => (
+                  <div key={i} className="flex gap-2.5">
+                    <span className="shrink-0 text-t3/80">{fmtClock(l.t)}</span>
+                    <span
+                      className={clsx(
+                        'shrink-0 uppercase',
+                        l.level === 'info' && 'text-accent/90',
+                        l.level === 'warn' && 'text-warn',
+                        l.level === 'error' && 'text-danger',
+                      )}
+                    >
+                      {l.level === 'info' ? 'INFO' : l.level === 'warn' ? 'WARN' : 'ERR '}
+                    </span>
+                    <span className="min-w-0 break-words text-t2">{l.message}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
       </div>
-    </div>
+      </div>
   );
 }
 
