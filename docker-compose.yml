@@ -1,0 +1,13 @@
+services:
+  clone-live:
+    build: .
+    container_name: clone-live
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      - CLONE_LIVE_HOME=/data
+      - HOST=0.0.0.0
+      - PORT=8787
+    volumes:
+      - ./data:/data
+    restart: unless-stopped

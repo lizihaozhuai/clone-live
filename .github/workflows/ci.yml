@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci || npm install
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Protocol test against mock upstream
+        run: |
+          npm run mock:upstream &
+          MOCK_PID=$!
+          CLONE_LIVE_HOME="$RUNNER_TEMP/clone-live-test" PORT=8792 \
+            CLONE_LIVE_VIDU_HTTP_ORIGIN=http://127.0.0.1:9900 \
+            CLONE_LIVE_VIDU_WS_ORIGIN=ws://127.0.0.1:9900 \
+            node --import tsx server/index.ts &
+          APP_PID=$!
+          for i in $(seq 1 40); do
+            curl -sf http://127.0.0.1:8792/api/health >/dev/null && break
+            sleep 1
+          done
+          npm run test:protocol
+          kill $APP_PID $MOCK_PID

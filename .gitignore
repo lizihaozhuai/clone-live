@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+.env.local
+.env.*.local
+secrets.json
+*.db
+*.sqlite
+.clone-live/
+*.log
+.DS_Store
+.vite/
+coverage/
+data/
+_ref/

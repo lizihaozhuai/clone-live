@@ -1,0 +1,60 @@
+{
+  "name": "clone-live",
+  "private": true,
+  "version": "0.1.0",
+  "description": "CloneLive 克隆直播台：采集任意窗口并自由框选，通过 Vidu S3-Editing 实时改写成角色 / 服装 / 场景，支持 OBS 虚拟摄像头与 RTMP 推流（社区开源项目，非官方）",
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lizihaozhuai/clone-live.git"
+  },
+  "homepage": "https://github.com/lizihaozhuai/clone-live#readme",
+  "bugs": {
+    "url": "https://github.com/lizihaozhuai/clone-live/issues"
+  },
+  "keywords": [
+    "vidu",
+    "realtime-editing",
+    "virtual-camera",
+    "live-stream",
+    "rtmp",
+    "webrtc"
+  ],
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c cyan,magenta \"tsx watch server/index.ts\" \"vite\"",
+    "build": "vite build",
+    "start": "tsx server/index.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "mock:upstream": "node scripts/mock-upstream.mjs",
+    "test:protocol": "node scripts/test-protocol.mjs",
+    "make:presets": "python scripts/make-presets.py"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "hono": "^5.0.4",
+    "lucide-react": "^1.95.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.2",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

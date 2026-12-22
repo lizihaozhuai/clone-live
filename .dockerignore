@@ -1,0 +1,11 @@
+node_modules
+dist
+data
+.git
+.env
+.env.local
+*.log
+coverage
+docs
+_ref
+.mock-log.json
