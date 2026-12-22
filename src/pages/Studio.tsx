@@ -194,7 +194,6 @@ export function StudioPage() {
   } | null>(null);
   const [applied, setApplied] = useState<AppliedConfig | null>(null);
   const [remoteReady, setRemoteReady] = useState(false);
-  const [localReady, setLocalReady] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [lastSummary, setLastSummary] = useState<LiveSession | null>(null);
@@ -419,7 +418,6 @@ export function StudioPage() {
     if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
     rtcDataRef.current = null;
     setRemoteReady(false);
-    setLocalReady(false);
   }
 
   /* ---- 结束真实直播（由 WS 事件、失败、挂断或兜底触发） ---- */
@@ -685,7 +683,6 @@ export function StudioPage() {
         await controller.dispose();
         return;
       }
-      setLocalReady(true);
       startTimer();
       if (submittedRef.current) setApplied(submittedRef.current);
       setPhaseBoth('live');
@@ -879,7 +876,6 @@ export function StudioPage() {
       };
       sessionRef.current = info;
       setSessionMeta({ liveId: info.liveId, localId: null, liveDurationSec: null, demo: true });
-      setLocalReady(true);
       setRemoteReady(true);
       setApplied(submitted);
       startTimer();
@@ -1754,36 +1750,6 @@ export function StudioPage() {
                 </>
               )}
 
-              {/* 克隆输入小窗（画布注入的选区画面） */}
-              {!cinema && (
-                <div
-                  className={clsx(
-                    'absolute bottom-3.5 left-3.5 z-20 w-[156px] overflow-hidden rounded-xl border border-white/15 bg-black/80 shadow-2xl backdrop-blur-md',
-                    !(localReady || isLive || isStarting || isEnding) && 'hidden',
-                  )}
-                >
-                  <div className="relative aspect-video bg-[#080a10]">
-                    <video
-                      ref={localVideoRef}
-                      muted
-                      playsInline
-                      autoPlay
-                      className={clsx('h-full w-full object-cover', !localReady && 'opacity-0')}
-                    />
-                    {!localReady && (
-                      <div className="absolute inset-0 grid place-items-center gap-1 text-center">
-                        <MonitorPlay className="mx-auto size-4 text-t3" />
-                        <span className="text-[10.5px] text-t3">克隆输入</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between px-2 py-1 text-[10.5px]">
-                    <span className="text-white/75">克隆输入</span>
-                    <span className="text-white/40">选区画面</span>
-                  </div>
-                </div>
-              )}
-
               {/* 纯净画面按钮 */}
               {!cinema && isLive && (
                 <button
@@ -1821,6 +1787,16 @@ export function StudioPage() {
           {/* 隐藏的克隆画布：按选区绘制窗口画面，并通过 captureStream 注入 RTC */}
           <canvas
             ref={cloneCanvasRef}
+            aria-hidden
+            className="pointer-events-none fixed -left-[9999px] top-0 h-px w-px opacity-0"
+          />
+
+          {/* 隐藏的本地视频元素：保留 RTC SDK 的 setLocalViewConfig / startPreview 绑定，但不在界面显示输入小窗 */}
+          <video
+            ref={localVideoRef}
+            muted
+            playsInline
+            autoPlay
             aria-hidden
             className="pointer-events-none fixed -left-[9999px] top-0 h-px w-px opacity-0"
           />

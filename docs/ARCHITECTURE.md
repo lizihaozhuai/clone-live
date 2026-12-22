@@ -1,6 +1,6 @@
 # 架构说明
 
-CloneLive 把「窗口采集 → 自由选区画布 → 注入 Vidu 实时编辑 → 克隆画面双预览 / 纯净画面 / RTMP」包装成一套本地优先的开源「克隆直播」工作台。
+CloneLive 把「窗口采集 → 自由选区画布 → 注入 Vidu 实时编辑 → 克隆画面预览 / 纯净画面 / RTMP」包装成一套本地优先的开源「克隆直播」工作台。
 本文说明协议契约、模块划分与关键设计取舍。所有接口依据均以 Vidu 官方文档为准（2026-12 查阅）：
 
 - 创建会话：<https://platform.vidu.cn/vidu-stream/doc/s3-editing/realtime/steps/editing-live-create>
@@ -147,15 +147,14 @@ CloneLive 的 Studio 在顶部工具条提供输出分辨率（720p / 1080p）�
    - 构造 `provider.getStream()`：每次返回基础视频轨的 `clone()` + 静音音轨的 `clone()`（避免 SDK 在 preview/publish 之间 stop 旧轨道时把采集源停掉）；
 3. 真正开播（加入 RTC）前设置 `window.__cloneLiveCameraProvider = pipeline.provider`，随后 `RtcController.join()` 触发阿里云 RTC SDK 内部 `getUserMedia`，SDK 拿到的「摄像头」就是裁剪后的窗口画面；
 4. 结束直播时 `cleanupMedia()`：清掉 provider、`pipeline.stop()`（停止绘制定时器、基础轨道、AudioContext），恢复原始 `getUserMedia`；**窗口采集本身保留**，方便不重新选题直接再次开始（停止采集才停窗口流）；
-5. `RtcController` 的 `setLocalViewConfig(localVideo, 1)` 把画布输入显示在「克隆输入」小窗；`render_uid` 的编辑结果仍显示在舞台主视频。
+5. `RtcController` 的 `setLocalViewConfig(localVideo, 1)` 仍绑定一个隐藏的本地 `<video>` 元素供 SDK 预览/采集使用，但界面不再显示「克隆输入」小窗；`render_uid` 的编辑结果仍显示在舞台主视频。
 
 > 这与原软件 `ui/video.html` 里「拦截 getUserMedia 返回 canvas.captureStream」的注入思路一致，只是把帧直接留在当前浏览器页面，不再通过 IPC 传 JPEG 给隐藏窗口。
 
-### 2.5 双预览与输出
+### 2.5 预览与输出
 
 - **舞台主视频**：`render_uid` 发布的克隆结果（`object-contain`，非 16:9 选区自动黑边）；无结果时显示待机/启动步骤遮罩；
-- **克隆输入小窗**：画布流在 RTC SDK 里的本地预览（实际送入 Vidu 的选区画面）；
-- **采集画面 · 自由选区卡片**：完整窗口 + 选区框；
+- **采集画面 · 自由选区卡片**：完整窗口 + 选区框（输入画面只在采集卡片里查看，舞台不再叠加输入小窗）；
 - **纯净画面**：舞台 `.is-cinema` 铺满视口，只保留克隆视频（`Esc` / 双击退出），用于 OBS 窗口捕获 → OBS 虚拟摄像头；
 - **RTMP 推流**：创建会话时把 `rtmp_urls` 交给 Vidu，服务端转推克隆结果（平台托管 `artc` 才支持）；
 - **声音**：克隆直播只处理画面，RTC 音频是静音轨；需要在直播伴侣 / OBS 等推流端单独混音（与原软件把音画同步/变声做成独立模块一致）。
